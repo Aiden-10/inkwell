@@ -4,7 +4,7 @@ services:
     runtime: image
     plan: free
     image:
-      url: ghcr.io/aiden-10/inkwell-server:b88caa86f56024550dc374792dfe074849e2af8d
+      url: ghcr.io/aiden-10/inkwell-server:d34d1b706919ddb44e0d3fd314ac0f390e1abb15
       creds:
         fromRegistryCreds:
           name: ghcr-read-packages
@@ -25,7 +25,7 @@ services:
     runtime: image
     plan: free
     image:
-      url: ghcr.io/aiden-10/inkwell-server:b88caa86f56024550dc374792dfe074849e2af8d
+      url: ghcr.io/aiden-10/inkwell-server:d34d1b706919ddb44e0d3fd314ac0f390e1abb15
       creds:
         fromRegistryCreds:
           name: ghcr-read-packages
