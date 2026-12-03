@@ -1,83 +1,54 @@
+import { randomUUID } from "node:crypto";
 import { test, expect, devices } from "@playwright/test";
 
+const appUrl = "http://localhost:5173";
+// Registration and login on two viewports use four auth requests.
 const viewports = [
-    {
-        name: "mobile",
-        viewport: devices["iPhone 13"].viewport
-    },
-    {
-        name: "tablet",
-        viewport: { width: 768, height: 1024 }
-    },
-    {
-        name: "desktop",
-        viewport: { width: 1280, height: 800 }
-    }
+    { name: "mobile", viewport: devices["iPhone 13"].viewport },
+    { name: "desktop", viewport: { width: 1280, height: 800 } },
 ];
 
-for (const viewport of viewports) {
-    test.describe(`publish flow — ${viewport.name}`, () => {
-        test.use({ viewport: viewport.viewport });
+for (const { name, viewport } of viewports) {
+    test.describe(`publish flow — ${name}`, () => {
+        test.use({ viewport });
 
-        test("a registered user can log in and publish a post", async ({ page, request }) => {
-            // Verification fix: a fixed email/title collides across repeated
-            // runs of this suite against the same dev database (no isolated
-            // e2e database exists) -- register silently "fails" on a
-            // duplicate but login still succeeds against the stale account,
-            // and re-running the suite accumulates duplicate posts until
-            // Playwright's strict-mode element matching breaks. A per-run
-            // suffix sidesteps it.
-            const runId = Date.now();
-            const email = `e2e-${viewport.name}-${runId}@example.com`;
-            const title = `Hello from ${viewport.name} (${runId})`;
+        test("a new user can register, publish, log out and log back in", async ({ page }) => {
+            const runId = randomUUID();
+            const email = `e2e-${name}-${runId}@example.com`;
+            const displayName = `E2E ${name}`;
+            const title = `Hello from ${name} (${runId})`;
+            const password = "correcthorse";
 
-            const registerRes = await request.post(
-                "http://localhost:4000/api/auth/register",
-                {
-                    data: {
-                        email,
-                        displayName: "E2E Tester",
-                        password: "correcthorse"
-                    }
-                }
-            );
-
-            expect(registerRes.ok()).toBe(true);
-
-            await page.goto("http://localhost:5173/login");
-
-            // Section 4.1: real interaction, not simulated events — Playwright
-            // drives an actual browser, so this exercises real focus order,
-            // real touch/click handling, and real CSS layout.
+            await page.goto(appUrl);
+            await page.getByRole("link", { name: "Register", exact: true }).click();
+            await page.getByLabel("Display name").fill(displayName);
             await page.getByLabel("Email").fill(email);
-            await page.getByLabel("Password").fill("correcthorse");
-
-            await page.getByRole("button", { name: "Log In" }).click();
-
-            await expect(page).toHaveURL("http://localhost:5173/");
+            await page.getByLabel("Password").fill(password);
+            await page.getByRole("button", { name: "Register", exact: true }).click();
+            await expect(page).toHaveURL(`${appUrl}/`);
+            await expect(page.getByText(`Signed in as ${displayName}`)).toBeVisible();
 
             await page.getByRole("link", { name: "Write", exact: true }).click();
-
             await page.getByLabel("Title").fill(title);
             await page.getByLabel("Body").fill("Published end to end.");
+            await page.getByRole("button", { name: "Publish", exact: true }).click();
+            await expect(page).toHaveURL(`${appUrl}/`);
 
-            await page.getByRole("button", { name: "Publish" }).click();
+            const post = page.getByRole("listitem").filter({ hasText: title });
+            await expect(post.getByRole("heading", { name: title })).toBeVisible();
+            await expect(post.getByText(`By ${displayName}`, { exact: true })).toBeVisible();
+            await expect(post.locator("time")).toBeVisible();
 
-            // Verification fix: a bare getByText() here passes even when
-            // publishing fails server-side, because it matches the leftover
-            // value still sitting in the unsubmitted <input> -- the page
-            // never navigates away on failure, so the typed text is still
-            // technically "visible" on screen. Asserting the actual
-            // navigation first, then scoping the text check to a real post
-            // heading, makes this test fail the way it's supposed to when
-            // publishing is actually broken.
-            await expect(page).toHaveURL("http://localhost:5173/");
-
-            // Section 4.3 (UX testing): the actual, user-visible outcome —
-            // the new post genuinely appears in the rendered feed.
-            await expect(
-                page.getByRole("heading", { name: title })
-            ).toBeVisible();
+            await page.getByRole("button", { name: "Log out", exact: true }).click();
+            await expect(page.getByRole("link", { name: "Log in", exact: true })).toBeVisible();
+            await expect(page.getByRole("link", { name: "Write", exact: true })).toHaveCount(0);
+            await page.goto(`${appUrl}/write`);
+            await expect(page).toHaveURL(`${appUrl}/login`);
+            await page.getByLabel("Email").fill(email);
+            await page.getByLabel("Password").fill(password);
+            await page.getByRole("button", { name: "Log In", exact: true }).click();
+            await expect(page).toHaveURL(`${appUrl}/`);
+            await expect(page.getByText(`Signed in as ${displayName}`)).toBeVisible();
         });
     });
 }

@@ -6,8 +6,9 @@
 import bcrypt from "bcrypt";
 import { UserRepository } from "../repositories/user.repository.js";
 import { assertNonEmpty, ValidationError } from "../utils/validation.js";
-import { TokenService } from "./token.service.js"; 
+import { TokenService } from "./token.service.js";
 import { logger } from "../lib/logger.js";
+import { toPublicUser } from "../dto/user.dto.js";
 
 class EmailAlreadyRegisteredError extends Error {}
 class WeakPasswordError extends Error {}
@@ -35,44 +36,30 @@ export const AuthService = {
         let user;
         try {
             user = await UserRepository.create({ email, displayName, passwordHash });
-        } catch (err) {
+        } catch {
             // Defense in depth (Lecture 4): the DB's @unique
             // constraint may reject a race-condition duplicate that slipped
             // past the check above.
             throw new EmailAlreadyRegisteredError();
         }
-            
+
         const tokens = TokenService.issueTokens(user);
         return {
-            user: {
-                id: user.id,
-                email: user.email,
-                displayName: user.displayName,
-            },
+            user: toPublicUser(user),
             ...tokens,
         };
     },
     async login({ email, password }) {
         const user = await UserRepository.findByEmail(email);
         if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-                // A09: Log failed login attempts for security monitoring.
-                logger.warn({ event: "auth.login.failed", email }, "Failed login attempt");
-                throw new InvalidCredentialsError();
-        }
-        
-        const matches = await bcrypt.compare(password, user.passwordHash);
-        
-        if (!matches) {
+            // A09: Log failed login attempts for security monitoring.
+            logger.warn({ event: "auth.login.failed", email }, "Failed login attempt");
             throw new InvalidCredentialsError();
         }
 
         const tokens = TokenService.issueTokens(user);
         return {
-            user: {
-                id: user.id,
-                email: user.email,
-                displayName: user.displayName,
-            },
+            user: toPublicUser(user),
             ...tokens,
         };
     },

@@ -5,25 +5,36 @@
 // the same "thin top layer" discipline we applied to server/src/index.js
 // in Lecture 5.
 
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 
+import { AuthProvider } from "./components/AuthProvider";
 import { NavBar } from "./components/NavBar";
 import { Feed } from "./components/Feed";
 import { PostEditor } from "./components/PostEditor";
 import { LoginForm } from "./components/LoginForm";
+import { RegisterForm } from "./components/RegisterForm";
+import { useAuth } from "./lib/auth-context";
+
+function RequireAuth({ children }) {
+    const { user } = useAuth();
+    return user ? children : <Navigate to="/login" replace />;
+}
 
 export default function App() {
     return (
-        <BrowserRouter>
-            <NavBar />
+        <AuthProvider>
+            <BrowserRouter>
+                <NavBar />
 
-            <main className="w-full px-4 py-6 md:max-w-2xl md:mx-auto md:px-6 md:py-8">
-                <Routes>
-                    <Route path="/" element={<Feed />} />
-                    <Route path="/write" element={<PostEditor />} />
-                    <Route path="/login" element={<LoginForm />} />
-                </Routes>
-            </main>
-        </BrowserRouter>
+                <main className="w-full px-4 py-6 md:max-w-2xl md:mx-auto md:px-6 md:py-8">
+                    <Routes>
+                        <Route path="/" element={<Feed />} />
+                        <Route path="/write" element={<RequireAuth><PostEditor /></RequireAuth>} />
+                        <Route path="/login" element={<LoginForm />} />
+                        <Route path="/register" element={<RegisterForm />} />
+                    </Routes>
+                </main>
+            </BrowserRouter>
+        </AuthProvider>
     );
 }
