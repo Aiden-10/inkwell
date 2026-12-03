@@ -78,7 +78,10 @@ test("registering a user and logging in works end to end (US-01, US-02 validatio
         .send(credentials);
 
     expect(registerRes.status).toBe(201);
-    expect(registerRes.body.user.email).toBe(credentials.email);
+    expect(registerRes.body.user).toEqual({
+        id: expect.any(String),
+        displayName: credentials.displayName
+    });
     expect(registerRes.body.accessToken).toBeDefined();
 
     const loginRes = await request(app)
@@ -90,7 +93,23 @@ test("registering a user and logging in works end to end (US-01, US-02 validatio
 
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.accessToken).toBeDefined();
-    expect(loginRes.body.user.id).toBe(registerRes.body.user.id);
+    expect(loginRes.body.user).toEqual(registerRes.body.user);
+});
+
+test("logging in with the wrong password returns 401", async () => {
+    await request(app).post("/api/auth/register").send({
+        email: "bob@example.com",
+        displayName: "Bob",
+        password: "correcthorse"
+    }).expect(201);
+
+    const response = await request(app).post("/api/auth/login").send({
+        email: "bob@example.com",
+        password: "wrongpassword"
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.message).toBe("Invalid email or password.");
 });
 
 test("rejects oversized pageSize requests", async () => {

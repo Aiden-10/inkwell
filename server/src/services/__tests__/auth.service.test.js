@@ -5,6 +5,7 @@
 // TokenService — this test verifies ONLY AuthService's own logic.
 
 import { jest } from "@jest/globals";
+import bcrypt from "bcrypt";
 
 const mockUserRepository = {
     findByEmail: jest.fn(),
@@ -29,6 +30,7 @@ jest.unstable_mockModule("../token.service.js", () => ({
 const {
     AuthService,
     EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
     WeakPasswordError,
     ValidationError,
 } = await import("../auth.service.js");
@@ -37,10 +39,45 @@ beforeEach(() => {
     jest.clearAllMocks();
 });
 
+describe("AuthService.login", () => {
+    test("rejects an incorrect password with InvalidCredentialsError", async () => {
+        mockUserRepository.findByEmail.mockResolvedValue({
+            id: "u1",
+            passwordHash: await bcrypt.hash("correcthorse", 4),
+        });
+
+        await expect(
+            AuthService.login({ email: "a@x.com", password: "wrongpassword" })
+        ).rejects.toBeInstanceOf(InvalidCredentialsError);
+        expect(mockTokenService.issueTokens).not.toHaveBeenCalled();
+    });
+
+    test("returns the public user alongside the issued tokens", async () => {
+        mockUserRepository.findByEmail.mockResolvedValue({
+            id: "u1",
+            email: "a@x.com",
+            displayName: "Alice",
+            passwordHash: await bcrypt.hash("correcthorse", 4),
+        });
+
+        await expect(AuthService.login({ email: "a@x.com", password: "correcthorse" }))
+            .resolves.toEqual({
+                user: { id: "u1", displayName: "Alice" },
+                accessToken: "fake-access",
+                refreshToken: "fake-refresh",
+            });
+    });
+});
+
 describe("AuthService.register", () => {
     test("creates a user and issues tokens for valid input (row 1)", async () => {
         mockUserRepository.findByEmail.mockResolvedValue(null);
-        mockUserRepository.create.mockResolvedValue({ id: "u1", email: "a@x.com" });
+        mockUserRepository.create.mockResolvedValue({
+            id: "u1",
+            email: "a@x.com",
+            displayName: "Alice",
+            passwordHash: "private-hash",
+        });
 
         const result = await AuthService.register({
             email: "a@x.com",
@@ -48,7 +85,7 @@ describe("AuthService.register", () => {
             password: "correcthorse",
         });
 
-        expect(result.user.id).toBe("u1");
+        expect(result.user).toEqual({ id: "u1", displayName: "Alice" });
         expect(result.accessToken).toBe("fake-access");
     });
 

@@ -4,11 +4,19 @@ import { PostCard } from "./PostCard";
 
 export function Feed() {
     const [posts, setPosts] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         fetch("/api/posts?page=1")
-            .then((res) => res.json())
-            .then((data) => setPosts(data.posts));
+            .then((res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
+            .then(({ posts }) => {
+                if (!Array.isArray(posts)) throw new Error("Invalid posts response");
+                setPosts(posts);
+            })
+            .catch(() => setFailed(true));
     }, []);
 
     return (
@@ -17,7 +25,13 @@ export function Feed() {
                 Feed
             </h1>
 
-            {posts === null && (
+            {failed && (
+                <p role="alert" className="text-red-600">
+                    Could not load posts. Please try again later.
+                </p>
+            )}
+
+            {!failed && posts === null && (
                 <p className="text-gray-500">
                     Loading posts…
                 </p>

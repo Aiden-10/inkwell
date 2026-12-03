@@ -18,8 +18,14 @@ export function saveUser(user) {
 }
 
 export function getUser() {
-    const raw = localStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    try {
+        const user = JSON.parse(localStorage.getItem(USER_KEY));
+        return typeof user?.id === "string" && typeof user.displayName === "string"
+            ? { id: user.id, displayName: user.displayName }
+            : null;
+    } catch {
+        return null;
+    }
 }
 
 export function clearUser() {
